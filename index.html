@@ -338,6 +338,41 @@
     </div>
   </section>
 
+  <!-- GİDERLER -->
+  <section class="view" id="view-gider">
+    <div class="card">
+      <h2 id="g-form-baslik">Yeni Gider</h2>
+      <label>Cari (opsiyonel)</label>
+      <select id="g-cari"></select>
+      <label>Gider Türü</label>
+      <input type="text" id="g-tur" list="g-tur-liste" placeholder="Örn. Nakliye, İşçilik">
+      <datalist id="g-tur-liste"></datalist>
+      <div class="row2">
+        <div>
+          <label>Tarih</label>
+          <input type="date" id="g-tarih">
+        </div>
+        <div>
+          <label>Tutar (₺)</label>
+          <input type="number" id="g-tutar" step="0.01" inputmode="decimal" placeholder="0">
+        </div>
+      </div>
+      <label>Ödeme Şekli</label>
+      <div class="toggle-group" id="g-odeme">
+        <div class="toggle-btn active" data-val="peşin">Peşin</div>
+        <div class="toggle-btn" data-val="veresiye">Veresiye</div>
+      </div>
+      <label>Açıklama (opsiyonel)</label>
+      <input type="text" id="g-not" placeholder="Kısa not">
+      <button class="btn-primary" id="g-kaydet">Gideri Kaydet</button>
+      <button type="button" class="btn-secondary" id="g-iptal" style="width:100%;margin-top:8px;display:none;">İptal</button>
+    </div>
+    <div class="card">
+      <h2>Son Giderler</h2>
+      <div id="son-giderler" class="empty">Henüz gider yok.</div>
+    </div>
+  </section>
+
   <!-- RAPORLAR -->
   <section class="view" id="view-rapor">
     <div class="summary-grid" id="ozet-grid"></div>
@@ -373,6 +408,11 @@
         </table>
       </div>
       <div id="rapor-empty" class="empty" style="display:none;">Kayıt bulunamadı.</div>
+    </div>
+
+    <div class="card">
+      <h2>Gider Listesi</h2>
+      <div id="rapor-gider" class="empty">Kayıt bulunamadı.</div>
     </div>
   </section>
 
@@ -411,6 +451,7 @@
 <nav>
   <button class="active" data-view="satis"><span class="ic">🧾</span>Satış</button>
   <button data-view="cari"><span class="ic">👤</span>Cariler</button>
+  <button data-view="gider"><span class="ic">💸</span>Giderler</button>
   <button data-view="rapor"><span class="ic">📊</span>Raporlar</button>
   <button data-view="ayarlar"><span class="ic">⚙️</span>Ayarlar</button>
 </nav>
@@ -428,6 +469,7 @@
     if(!d) d = {};
     if(!Array.isArray(d.cariler)) d.cariler = [];
     if(!Array.isArray(d.satislar)) d.satislar = [];
+    if(!Array.isArray(d.giderler)) d.giderler = [];
     if(!Array.isArray(d.urunTurleri) || d.urunTurleri.length===0){
       d.urunTurleri = [{ id:"limon-varsayilan", ad:"Limon" }];
     }
@@ -492,6 +534,7 @@
       if(btn.dataset.view==="cari") renderCariListesi();
       if(btn.dataset.view==="satis") renderSonSatislar();
       if(btn.dataset.view==="ayarlar") renderUrunListesi();
+      if(btn.dataset.view==="gider") giderEkraniniYenile();
     });
   });
 
@@ -857,7 +900,8 @@
       btn.addEventListener("click", function(){
         var id = btn.dataset.del;
         var adetSatis = state.satislar.filter(function(s){return s.cariId===id;}).length;
-        var msg = adetSatis>0 ? "Bu cariye ait "+adetSatis+" satış kaydı var. Yine de cariyi silmek istiyor musunuz? (Satışlar kalır, cari adı '(silinmiş cari)' görünür)" : "Bu cariyi silmek istediğinize emin misiniz?";
+        var adetGider = state.giderler.filter(function(g){return g.cariId===id;}).length;
+        var msg = (adetSatis+adetGider)>0 ? "Bu cariye ait "+adetSatis+" satış ve "+adetGider+" gider kaydı var. Yine de cariyi silmek istiyor musunuz? (Kayıtlar kalır, cari adı '(silinmiş cari)' görünür)" : "Bu cariyi silmek istediğinize emin misiniz?";
         if(confirm(msg)){
           if(duzenlenenCariId===id) duzenlemeyiBitir();
           tazele();
@@ -969,6 +1013,168 @@
     });
   }
 
+  // ---------- GİDER EKRANI ----------
+  var gCari = document.getElementById("g-cari");
+  var gTur = document.getElementById("g-tur");
+  var gTarih = document.getElementById("g-tarih");
+  var gTutar = document.getElementById("g-tutar");
+  var gNot = document.getElementById("g-not");
+  var gOdemeGroup = document.getElementById("g-odeme");
+  var gFormBaslik = document.getElementById("g-form-baslik");
+  var gKaydetBtn = document.getElementById("g-kaydet");
+  var gIptalBtn = document.getElementById("g-iptal");
+  var gOdemeSecim = "peşin";
+  var duzenlenenGiderId = null;
+  var VARSAYILAN_GIDER_TURLERI = ["Nakliye","İşçilik","Gübre","İlaç","Sulama","Akaryakıt","Kasa / Ambalaj","Diğer"];
+
+  gTarih.value = todayISO();
+
+  function esc(metin){
+    return String(metin||"").replace(/[&<>"]/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch];
+    });
+  }
+
+  function gOdemeAyarla(val){
+    gOdemeSecim = val;
+    gOdemeGroup.querySelectorAll(".toggle-btn").forEach(function(b){
+      b.classList.toggle("active", b.dataset.val===val);
+    });
+  }
+  gOdemeGroup.querySelectorAll(".toggle-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){ gOdemeAyarla(btn.dataset.val); });
+  });
+
+  function fillGiderCariSelect(){
+    var cur = gCari.value;
+    fillCariSelect(gCari, true);
+    gCari.options[0].textContent = "Cari seçilmedi";
+    // cari yokken eklenen "Önce cari ekleyin" satırı giderde gereksiz
+    if(state.cariler.length===0 && gCari.options.length>1) gCari.remove(1);
+    gCari.value = cur;
+    if(gCari.selectedIndex<0) gCari.value = "";
+  }
+
+  function fillGiderTurleri(){
+    var turler = VARSAYILAN_GIDER_TURLERI.slice();
+    state.giderler.forEach(function(g){
+      if(turler.indexOf(g.tur)===-1) turler.push(g.tur);
+    });
+    document.getElementById("g-tur-liste").innerHTML = turler.map(function(t){
+      return '<option value="'+esc(t)+'"></option>';
+    }).join("");
+  }
+
+  function giderFormunuSifirla(){
+    duzenlenenGiderId = null;
+    gCari.value = "";
+    gTur.value = "";
+    gTarih.value = todayISO();
+    gTutar.value = "";
+    gNot.value = "";
+    gOdemeAyarla("peşin");
+    gFormBaslik.textContent = "Yeni Gider";
+    gKaydetBtn.textContent = "Gideri Kaydet";
+    gIptalBtn.style.display = "none";
+  }
+  gIptalBtn.addEventListener("click", giderFormunuSifirla);
+
+  function giderDuzenlemeyeBasla(gider){
+    document.querySelector('nav button[data-view="gider"]').click();
+    duzenlenenGiderId = gider.id;
+    gCari.value = gider.cariId || "";
+    if(gCari.selectedIndex<0) gCari.value = "";
+    gTur.value = gider.tur;
+    gTarih.value = gider.tarih;
+    gTutar.value = gider.tutar;
+    gNot.value = gider.not || "";
+    gOdemeAyarla(gider.odeme);
+    gFormBaslik.textContent = "Gideri Düzenle";
+    gKaydetBtn.textContent = "Gideri Güncelle";
+    gIptalBtn.style.display = "block";
+    gCari.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+
+  function renderGiderSatirlari(el, liste, bosMetin){
+    if(liste.length===0){
+      el.className = "empty";
+      el.textContent = bosMetin;
+      return;
+    }
+    el.className = "";
+    el.innerHTML = liste.map(function(g){
+      return '<div class="list-item">'+
+        '<div>'+
+          '<div class="name">'+esc(g.tur)+(g.cariId ? ' · '+esc(cariAdi(g.cariId)) : '')+'</div>'+
+          '<div class="meta">'+fmtTarih(g.tarih)+(g.not ? ' · '+esc(g.not) : '')+'</div>'+
+        '</div>'+
+        '<div style="text-align:right;white-space:nowrap;">'+
+          '<div class="name">'+fmtPara(g.tutar)+'</div>'+
+          '<span class="pill '+(g.odeme==="veresiye"?"veresiye":"peşin")+'">'+(g.odeme==="veresiye"?"Veresiye":"Peşin")+'</span>'+
+          '<button class="icon-btn" data-editgider="'+esc(g.id)+'">✏️</button>'+
+          '<button class="icon-btn" data-delgider="'+esc(g.id)+'">🗑</button>'+
+        '</div>'+
+      '</div>';
+    }).join("");
+    el.querySelectorAll("[data-editgider]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var gider = state.giderler.find(function(g){return g.id===btn.dataset.editgider;});
+        if(gider) giderDuzenlemeyeBasla(gider);
+      });
+    });
+    el.querySelectorAll("[data-delgider]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(!confirm("Bu gideri silmek istiyor musunuz?")) return;
+        var id = btn.dataset.delgider;
+        if(duzenlenenGiderId===id) giderFormunuSifirla();
+        tazele();
+        state.giderler = state.giderler.filter(function(g){return g.id!==id;});
+        save();
+        giderEkraniniYenile();
+        renderRapor();
+        toast("Gider silindi");
+      });
+    });
+  }
+
+  function giderEkraniniYenile(){
+    fillGiderCariSelect();
+    fillGiderTurleri();
+    var son = state.giderler.slice().sort(function(a,b){return b.tarih.localeCompare(a.tarih) || b.id.localeCompare(a.id);}).slice(0,8);
+    renderGiderSatirlari(document.getElementById("son-giderler"), son, "Henüz gider yok.");
+  }
+
+  gKaydetBtn.addEventListener("click", function(){
+    var tur = gTur.value.trim();
+    var tutar = parseFloat(gTutar.value);
+    var tarih = gTarih.value;
+    if(!tur){ toast("Gider türü girin"); return; }
+    if(!tarih){ toast("Tarih seçin"); return; }
+    if(!tutar || tutar<=0){ toast("Geçerli tutar girin"); return; }
+
+    var kayit = {
+      cariId: gCari.value,
+      tur: tur,
+      tarih: tarih,
+      tutar: Math.round(tutar*100)/100,
+      odeme: gOdemeSecim,
+      not: gNot.value.trim()
+    };
+    tazele();
+    var mevcut = state.giderler.find(function(g){return g.id===duzenlenenGiderId;});
+    if(mevcut){
+      Object.assign(mevcut, kayit);
+    } else {
+      kayit.id = uid();
+      state.giderler.push(kayit);
+    }
+    save();
+    giderFormunuSifirla();
+    giderEkraniniYenile();
+    renderRapor();
+    toast(mevcut ? "Gider güncellendi ✓" : "Gider kaydedildi ✓");
+  });
+
   // ---------- RAPOR EKRANI ----------
   var rCari = document.getElementById("r-cari");
   var rUrun = document.getElementById("r-urun");
@@ -1012,6 +1218,26 @@
       '<div class="stat"><div class="val">'+kiloToplam.toLocaleString("tr-TR")+' kg</div><div class="lbl">Toplam Kilo</div></div>'+
       '<div class="stat"><div class="val">'+fmtPara(pesin)+'</div><div class="lbl">Peşin</div></div>'+
       '<div class="stat"><div class="val">'+fmtPara(veresiye)+'</div><div class="lbl">Veresiye (Alacak)</div></div>';
+
+    // giderler: cari, ödeme ve tarih filtrelerine uyar; ürün türüne bağlı değildir
+    var urunSecili = !!rUrun.value;
+    var giderListe = state.giderler.filter(function(g){
+      if(rCari.value && g.cariId!==rCari.value) return false;
+      if(rOdeme.value && g.odeme!==rOdeme.value) return false;
+      if(rBas.value && g.tarih < rBas.value) return false;
+      if(rBit.value && g.tarih > rBit.value) return false;
+      return true;
+    }).sort(function(a,b){return b.tarih.localeCompare(a.tarih);});
+    var giderToplam = 0, giderBorc = 0;
+    giderListe.forEach(function(g){
+      giderToplam += g.tutar;
+      if(g.odeme==="veresiye") giderBorc += g.tutar;
+    });
+    document.getElementById("ozet-grid").innerHTML +=
+      '<div class="stat"><div class="val">'+(urunSecili ? "—" : fmtPara(giderToplam))+'</div><div class="lbl">Toplam Gider'+(!urunSecili && giderBorc>0 ? ' (borç: '+fmtPara(giderBorc)+')' : '')+'</div></div>'+
+      '<div class="stat"><div class="val">'+(urunSecili ? "—" : fmtPara(toplam-giderToplam))+'</div><div class="lbl">Net (Ciro − Gider)</div></div>';
+    renderGiderSatirlari(document.getElementById("rapor-gider"), urunSecili ? [] : giderListe,
+      urunSecili ? "Giderler ürün türüne bağlı değil; görmek için \"Tüm Ürünler\" seçin." : "Kayıt bulunamadı.");
 
     // cari bazlı özet
     var cariMap = {};
@@ -1125,6 +1351,8 @@
           renderCariListesi();
           renderUrunListesi();
           renderSonSatislar();
+          giderFormunuSifirla();
+          giderEkraniniYenile();
           renderRapor();
           toast("Veri içe aktarıldı ✓");
         }
@@ -1137,7 +1365,7 @@
   });
 
   document.getElementById("y-temizle").addEventListener("click", function(){
-    if(confirm("TÜM veriler (cariler ve satışlar) silinecek. Emin misiniz?")){
+    if(confirm("TÜM veriler (cariler, satışlar ve giderler) silinecek. Emin misiniz?")){
       if(confirm("Bu işlem geri alınamaz. Son kez onaylıyor musunuz?")){
         state = normalizeState({});
         save();
@@ -1148,6 +1376,8 @@
         renderCariListesi();
         renderUrunListesi();
         renderSonSatislar();
+        giderFormunuSifirla();
+        giderEkraniniYenile();
         renderRapor();
         toast("Tüm veriler silindi");
       }
@@ -1162,6 +1392,7 @@
   renderCariListesi();
   renderUrunListesi();
   renderSonSatislar();
+  giderEkraniniYenile();
   renderRapor();
   updateToplamPreview();
 
@@ -1176,6 +1407,7 @@
     renderCariListesi();
     renderUrunListesi();
     renderSonSatislar();
+    giderEkraniniYenile();
     renderRapor();
   }
   document.addEventListener("visibilitychange", function(){

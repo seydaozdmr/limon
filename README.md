@@ -12,6 +12,7 @@ Limon satışlarını kaydetmek için basit, tek dosyalık bir web uygulaması. 
   - `+90` / `90` / `0090` ile başlayan numaralar da otomatik ayıklanıp doğru formatlanır.
   - Android Chrome'da 📇 butonuyla telefon rehberinden isim ve numara doğrudan seçilebilir (Contact Picker API; iOS/Safari desteklemez).
 - **Satış kaydı** — cari seç, tarih, kilo, kilogram bazlı fiyat gir; toplam otomatik hesaplanır. Peşin / veresiye seçilir.
+- **Gider takibi** — tür, tarih, tutar, peşin/veresiye ve açıklama ile harcama kaydet; istersen bir cariye bağla. Raporlarda toplam gider ve net (ciro − gider) görünür.
 - **Raporlar** — toplam ciro, toplam kilo, peşin/veresiye dağılımı, cari bazlı özet, tarih/cari/ödeme türüne göre filtrelenebilir detaylı satış listesi.
 - **Yedekleme** — tüm veriyi JSON olarak dışa aktarma / içe aktarma, tüm veriyi sıfırlama.
 - **Çevrimdışı çalışma** — Service Worker ile sayfa önbelleğe alınır, internet olmadan da açılıp kullanılabilir.
